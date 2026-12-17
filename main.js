@@ -757,7 +757,15 @@ async function main() {
 
     const rowLength = 3 * 4 + 3 * 4 + 4 + 4;
     const reader = req.body.getReader();
-    let splatData = new Uint8Array(req.headers.get("content-length"));
+    let splatData = new Uint8Array(1 << 20);
+    const grow = (need) => {
+        if (splatData.length >= need) return;
+        let cap = splatData.length;
+        while (cap < need) cap *= 2;
+        const next = new Uint8Array(cap);
+        next.set(splatData.subarray(0, bytesRead));
+        splatData = next;
+    };
 
     const downsample =
         splatData.length / rowLength > 500000 ? 1 : 1 / devicePixelRatio;
@@ -1450,6 +1458,7 @@ async function main() {
         const { done, value } = await reader.read();
         if (done || stopLoading) break;
 
+        grow(bytesRead + value.length);
         splatData.set(value, bytesRead);
         bytesRead += value.length;
 
@@ -1463,6 +1472,7 @@ async function main() {
             lastVertexCount = vertexCount;
         }
     }
+    splatData = splatData.slice(0, bytesRead);
     if (!stopLoading) {
         if (isPly(splatData)) {
             // ply file magic header means it should be handled differently
